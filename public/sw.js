@@ -3352,10 +3352,84 @@ var Serwist = class {
 };
 //#endregion
 //#region src/sw.ts
+var APP_SHELL_URL = "/_shell.html";
+var APP_SHELL_CACHE = "app-shell-v1";
+var IMAGE_CACHE = "runtime-images-v1";
+var FONT_CACHE = "runtime-fonts-v1";
+var API_CACHE = "runtime-api-v1";
 new Serwist({
 	precacheEntries: self.__SW_MANIFEST,
 	skipWaiting: true,
 	clientsClaim: true,
-	navigationPreload: true
+	navigationPreload: false
 }).addEventListeners();
+self.addEventListener("install", (event) => {
+	event.waitUntil(cacheAppShell());
+});
+self.addEventListener("activate", (event) => {
+	event.waitUntil(cacheAppShell());
+});
+self.addEventListener("fetch", (event) => {
+	const fetchEvent = event;
+	if (fetchEvent.request.method !== "GET") return;
+	const url = new URL(fetchEvent.request.url);
+	if (fetchEvent.request.mode === "navigate") {
+		fetchEvent.respondWith(handleNavigationRequest(fetchEvent));
+		return;
+	}
+	if (isCacheableImageRequest(fetchEvent.request, url)) {
+		fetchEvent.respondWith(staleWhileRevalidate(fetchEvent.request, IMAGE_CACHE));
+		return;
+	}
+	if (isCacheableFontRequest(fetchEvent.request, url)) {
+		fetchEvent.respondWith(staleWhileRevalidate(fetchEvent.request, FONT_CACHE));
+		return;
+	}
+	if (isCacheableApiRequest(url)) fetchEvent.respondWith(networkFirst(fetchEvent.request, API_CACHE));
+});
+async function cacheAppShell() {
+	const cache = await caches.open(APP_SHELL_CACHE);
+	try {
+		const response = await fetch(APP_SHELL_URL, { cache: "reload" });
+		if (!response.ok) return;
+		await cache.put(APP_SHELL_URL, response.clone());
+		await cache.put("/", response.clone());
+	} catch {}
+}
+async function handleNavigationRequest(event) {
+	try {
+		return await fetch(event.request);
+	} catch {
+		const shellCache = await caches.open(APP_SHELL_CACHE);
+		return await shellCache.match("/") ?? await shellCache.match(APP_SHELL_URL) ?? await caches.match("/") ?? await caches.match(APP_SHELL_URL) ?? Response.error();
+	}
+}
+function isCacheableImageRequest(request, url) {
+	return request.destination === "image" && (url.origin === self.location.origin || url.protocol === "https:");
+}
+function isCacheableFontRequest(request, url) {
+	return request.destination === "font" && (url.origin === self.location.origin || url.protocol === "https:");
+}
+function isCacheableApiRequest(url) {
+	return url.origin === self.location.origin && url.pathname.startsWith("/api/") && !url.pathname.startsWith("/api/auth/");
+}
+async function staleWhileRevalidate(request, cacheName) {
+	const cache = await caches.open(cacheName);
+	const cachedResponse = await cache.match(request);
+	const networkResponse = await fetch(request).then((response) => {
+		if (response.ok) cache.put(request, response.clone());
+		return response;
+	}).catch(() => void 0);
+	return cachedResponse ?? networkResponse ?? Response.error();
+}
+async function networkFirst(request, cacheName) {
+	const cache = await caches.open(cacheName);
+	try {
+		const response = await fetch(request);
+		if (response.ok) cache.put(request, response.clone());
+		return response;
+	} catch {
+		return await cache.match(request) ?? Response.error();
+	}
+}
 //#endregion

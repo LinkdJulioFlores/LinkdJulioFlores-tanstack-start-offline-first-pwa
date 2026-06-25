@@ -13,6 +13,7 @@ declare const self: WorkerGlobalScope & typeof globalThis
 // When navigation requests fail offline, we return this shell so the client
 // router can boot and resolve the route from cached assets/local data.
 const APP_SHELL_URL = '/_shell.html'
+const APP_SHELL_CACHE = 'app-shell-v1'
 
 // Separate runtime caches make it easier to reason about what can be evicted
 // independently as the offline strategy evolves.
@@ -26,14 +27,28 @@ type ServiceWorkerFetchEvent = Event & {
   preloadResponse: Promise<Response | undefined>
 }
 
+type ServiceWorkerExtendableEvent = Event & {
+  waitUntil: (promise: Promise<unknown>) => void
+}
+
 const serwist = new Serwist({
   precacheEntries: self.__SW_MANIFEST,
   skipWaiting: true,
   clientsClaim: true,
-  navigationPreload: true,
+  navigationPreload: false,
 })
 
 serwist.addEventListeners()
+
+self.addEventListener('install', (event) => {
+  const installEvent = event as ServiceWorkerExtendableEvent
+  installEvent.waitUntil(cacheAppShell())
+})
+
+self.addEventListener('activate', (event) => {
+  const activateEvent = event as ServiceWorkerExtendableEvent
+  activateEvent.waitUntil(cacheAppShell())
+})
 
 self.addEventListener('fetch', (event) => {
   // Serwist handles precaching for build output. These extra runtime handlers
@@ -72,19 +87,35 @@ self.addEventListener('fetch', (event) => {
   }
 })
 
-async function handleNavigationRequest(event: ServiceWorkerFetchEvent) {
-  try {
-    const preloadResponse = await event.preloadResponse
+async function cacheAppShell() {
+  const cache = await caches.open(APP_SHELL_CACHE)
 
-    if (preloadResponse) {
-      return preloadResponse
+  try {
+    const response = await fetch(APP_SHELL_URL, { cache: 'reload' })
+
+    if (!response.ok) {
+      return
     }
 
+    await cache.put(APP_SHELL_URL, response.clone())
+    await cache.put('/', response.clone())
+  } catch {
+    // Ignore install/activate fetch failures. If the shell was previously
+    // cached, navigation fallback can still work from the existing cache.
+  }
+}
+
+async function handleNavigationRequest(event: ServiceWorkerFetchEvent) {
+  try {
     return await fetch(event.request)
   } catch {
+    const shellCache = await caches.open(APP_SHELL_CACHE)
+
     return (
-      (await caches.match(APP_SHELL_URL)) ??
+      (await shellCache.match('/')) ??
+      (await shellCache.match(APP_SHELL_URL)) ??
       (await caches.match('/')) ??
+      (await caches.match(APP_SHELL_URL)) ??
       Response.error()
     )
   }

@@ -6,6 +6,8 @@ export function getRouter() {
     routeTree,
     scrollRestoration: true,
     defaultPreload: 'intent',
+    // Let TanStack Query own stale/cache behavior for offline data instead of
+    // layering Router's preload cache on top of it.
     defaultPreloadStaleTime: 0,
   })
 
