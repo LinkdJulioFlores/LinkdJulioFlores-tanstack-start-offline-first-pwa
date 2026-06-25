@@ -13,6 +13,8 @@ export default function OutboxPanel() {
   )
 
   const flushPendingWrites = async () => {
+    // The panel does not know how to replay every possible queued action by
+    // itself; it delegates to the domain-specific outbox processor.
     await flushOutbox(processOutboxItem)
   }
 
@@ -24,6 +26,8 @@ export default function OutboxPanel() {
     window.addEventListener('online', handleOnline)
 
     if (navigator.onLine) {
+      // Also attempt a flush on mount so a tab opened after reconnect does not
+      // wait for another explicit online event before replaying queued writes.
       void flushPendingWrites()
     }
 

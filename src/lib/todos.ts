@@ -33,6 +33,8 @@ export const createTodo = createServerFn()
 
 export const todosQueryOptions = queryOptions({
   queryKey: todosQueryKey,
+  // Keep the actual fetch logic shared so route/components/outbox replay all
+  // talk about the same canonical todos query.
   queryFn: () => listTodos(),
 })
 
@@ -48,6 +50,8 @@ export async function processOutboxItem(item: OutboxItem) {
         .parse(item.payload)
 
       await createTodo({ data: payload })
+      // Replay writes mutate server state outside the normal visible component
+      // mutation flow, so explicitly invalidate the todos query afterwards.
       await queryClient.invalidateQueries({ queryKey: todosQueryKey })
       return
     }

@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react'
 
+// Probe a tiny same-origin endpoint instead of relying only on browser
+// connection hints. This answers "can this app reach its own server right
+// now?" which is the signal the outbox/UI actually care about.
 async function probeReachability() {
   try {
     const response = await fetch('/api/health', {
@@ -44,6 +47,9 @@ export function useServerReachability() {
     window.addEventListener('offline', handleOffline)
     window.addEventListener('focus', handleOnline)
 
+    // Keep the signal fresh even when the browser does not fire an explicit
+    // online/offline transition, which can happen in devtools simulations or
+    // when local networking changes underneath an already-open tab.
     const interval = window.setInterval(() => {
       void updateReachability()
     }, 5000)

@@ -7,6 +7,8 @@ import { build } from 'vite'
 export function tanstackSerwistPlugin(): Plugin {
   let rootDir = ''
   let isProduction = false
+  // Vite can trigger multiple lifecycle hooks during a single run. Guard the
+  // custom SW build so we do not rebuild/inject more than once per mode.
   let hasBuiltDev = false
   let hasBuiltProduction = false
 
@@ -34,8 +36,12 @@ export function tanstackSerwistPlugin(): Plugin {
 async function buildServiceWorker(rootDir: string, production: boolean) {
   const outName = 'sw.js'
   const outDir = production
-    ? path.resolve(rootDir, 'dist', 'client')
-    : path.resolve(rootDir, 'public')
+    ? // Production SW needs to sit next to the built client assets so Serwist can
+      // inject a precache manifest for the final output.
+      path.resolve(rootDir, 'dist', 'client')
+    : // In dev we emit to public/ so Vite can serve a stable /sw.js path without
+      // going through the production manifest injection flow.
+      path.resolve(rootDir, 'public')
   const swSrc = path.resolve(rootDir, 'src', 'sw.ts')
   const swDest = path.resolve(outDir, outName)
   const env = production ? 'production' : 'dev'
@@ -74,6 +80,8 @@ async function buildServiceWorker(rootDir: string, production: boolean) {
         swSrc: swDest,
         swDest,
         globDirectory: outDir,
+        // Precache the built app shell and static assets that let the SPA boot
+        // offline. Runtime API/image/font caching still happens in src/sw.ts.
         globPatterns: ['**/*.{js,css,html,png,svg,ico,webmanifest,woff,woff2}'],
         injectionPoint: 'self.__SW_MANIFEST',
       })

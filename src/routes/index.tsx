@@ -39,6 +39,9 @@ function Home() {
       return
     }
 
+    // Reads can be satisfied from TanStack Query's persisted cache, but writes
+    // need an explicit durability strategy. When the server is unreachable, we
+    // store a "todo.create" intent in IndexedDB instead of dropping the action.
     if (!isOnline) {
       await enqueueOutboxItem({
         kind: 'todo.create',
@@ -75,6 +78,8 @@ function Home() {
       <div className="mt-4">
         <Link
           to="/hello"
+          // This route is client-only, so once its chunk has been fetched at
+          // least once it can be revisited offline without a server loader.
           search={{
             pageSize: 10,
             query: 'Query',

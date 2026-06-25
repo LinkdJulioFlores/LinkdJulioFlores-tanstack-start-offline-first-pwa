@@ -40,10 +40,16 @@ export async function enqueueOutboxItem(input: CreateOutboxItemInput) {
 }
 
 export async function getPendingOutboxItems() {
-  return offlineDb.outbox
-    .where('status')
-    .anyOf('pending', 'failed')
-    .sortBy('createdAt')
+  return (
+    offlineDb.outbox
+      .where('status')
+      // Retry failed items too; a temporary network/server problem should not
+      // permanently orphan a queued write unless the app decides to surface or
+      // discard it explicitly.
+      .anyOf('pending', 'failed')
+      // Replay oldest-first so writes preserve the user's original action order.
+      .sortBy('createdAt')
+  )
 }
 
 export async function removeOutboxItem(id: string) {
@@ -67,6 +73,8 @@ export async function markOutboxItemFailed(id: string, error: unknown) {
   await offlineDb.outbox.update(id, {
     status: 'failed',
     updatedAt: nowIso(),
+    // Track attempts so future UX/backoff rules can distinguish a fresh queue
+    // item from one that has repeatedly failed to replay.
     attemptCount: (item?.attemptCount ?? 0) + 1,
     lastError: error instanceof Error ? error.message : String(error),
   })
@@ -92,4 +100,6 @@ export async function flushOutbox(processor: OutboxProcessor) {
   }
 }
 
+// Dexie liveQuery gives the UI a reactive count without requiring a separate
+// event bus for "outbox changed" notifications.
 export const outboxCount$ = liveQuery(async () => offlineDb.outbox.count())
