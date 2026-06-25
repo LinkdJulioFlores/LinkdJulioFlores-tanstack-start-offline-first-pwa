@@ -13,7 +13,13 @@ const config = defineConfig({
   plugins: [
     devtools(),
     tailwindcss(),
-    tanstackStart(),
+    tanstackStart({
+      spa: {
+        // SPA mode emits /_shell.html, which the service worker can return for
+        // offline navigations so the client app still boots without the server.
+        enabled: true,
+      },
+    }),
     tanstackSerwistPlugin(),
     viteReact(),
   ],
