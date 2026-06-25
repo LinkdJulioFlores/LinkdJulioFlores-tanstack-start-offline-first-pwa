@@ -1,29 +1,10 @@
-import { createFileRoute } from '@tanstack/react-router'
-import { createServerFn } from '@tanstack/react-start'
-import { StrictMode } from 'react'
-import z from 'zod'
+import { createFileRoute, Link } from '@tanstack/react-router'
 
 interface ParamsShape {
   pageSize: number
   cursor: string
   query: string
 }
-
-const ServerFn = createServerFn().handler(() => {
-  console.log('Running on the server')
-})
-
-const parseData = createServerFn()
-  .validator(
-    z.object({
-      name: z.string(),
-    }),
-  )
-  .handler(async ({ data }) => {
-    console.log('From server:', data)
-
-    return 'We got the message'
-  })
 
 export const Route = createFileRoute('/hello/')({
   component: RouteComponent,
@@ -34,18 +15,40 @@ export const Route = createFileRoute('/hello/')({
       query: (params.query as string) || 'default',
     }
   },
-  beforeLoad: () => ServerFn(),
-  loader: () => parseData({ data: { name: 'Julio' } }),
 })
 
 function RouteComponent() {
-  const { pageSize } = Route.useSearch()
-  const data = Route.useLoaderData()
+  const { pageSize, cursor, query } = Route.useSearch()
 
   return (
-    <StrictMode>
-      <div>My page size is: {pageSize}</div>
-      <div>My data is: {data}</div>
-    </StrictMode>
+    <div className="space-y-4 rounded-lg border p-4">
+      <div>
+        <h2 className="text-xl font-semibold">Hello route</h2>
+        <p className="text-sm text-neutral-600">
+          This route is intentionally client-only so it can still render during
+          offline navigation once the SPA shell and route assets have been
+          cached by the service worker.
+        </p>
+      </div>
+
+      <dl className="space-y-2 text-sm">
+        <div>
+          <dt className="font-medium">pageSize</dt>
+          <dd>{pageSize}</dd>
+        </div>
+        <div>
+          <dt className="font-medium">cursor</dt>
+          <dd>{cursor}</dd>
+        </div>
+        <div>
+          <dt className="font-medium">query</dt>
+          <dd>{query}</dd>
+        </div>
+      </dl>
+
+      <Link to="/" className="inline-block rounded border px-3 py-2 text-sm">
+        Back home
+      </Link>
+    </div>
   )
 }
